@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Der Spion</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@300;500;700&family=Montserrat:wght@600;700;800;900&family=JetBrains+Mono:wght@700;800&family=Caveat:wght@700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../engine/engine.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="cv"></canvas>
+  <div id="hud"><div class="night"><i></i></div><div id="clock"></div><div id="loc"></div></div>
+  <div id="fx"></div>
+  <div id="cap"></div>
+  <button id="start">▶ START</button>
+  <div id="hint">DER SPION</div>
+  <button id="again">↺ NOCHMAL</button>
+</div>
+<script src="../engine/engine.js"></script>
+<script src="../engine/monster.js"></script>
+<script>
+// „Der Spion“ (Monster #4 aus dem Casting): Klingel-Kamera meldet um 3:33 jemanden vor der Tür.
+// Hook-Regeln: echt wirkende Mitteilung ab Frame 0, Satz 1 = Uhrzeit + Unmögliches, alle 2–3 s Zoom/Schnitt, A/B-Frage vor Sekunde 30.
+VIG=.5;
+const UIBG='#0d1014',UIGR='#8b96a8',LIVE='#ff3b4a',WARM='255,196,110';
+const lerp=(a,b,p)=>a+(b-a)*p,clamp=x=>Math.max(0,Math.min(1,x));
+const popAtSafe=(t,t0)=>{const x=clamp((t-t0)/.35),c=1.7;return 1+(c+1)*(x-1)**3+c*(x-1)**2;};
+// Kamera: weicher Zoom, (fx,fy) wandert in die Bildmitte
+function zoomTo(z,fy,fx=450){const c=curZoom(now()),f=curFx(now());S.xA=f;S.xB=fx;S.zA=c;S.zB=z;S.zT=now();S.fy=fy;}
+function curFx(t){if(S.zT==null)return 450;return lerp(S.xA,S.xB,ease(clamp((t-S.zT)/.45)));}
+function curZoom(t){if(S.zT==null)return 1;return lerp(S.zA,S.zB,ease(clamp((t-S.zT)/.45)));}
+function camT(t){const z=curZoom(t),sh=S.shake!=null&&t-S.shake<.7?(Math.random()-.5)*16*(1-(t-S.shake)/.7):0;
+  ctx.translate(450+sh,S.fy||800);ctx.scale(z,z);ctx.translate(-curFx(t),-(S.fy||800));}
+function glitch(t,t0,d=.45){if(t0==null||t<t0||t>t0+d)return;for(let i=0;i<9;i++){const y=(i*173+Math.floor(t*40)*97)%VH,h=8+(i*13)%40;ctx.fillStyle=i%2?'rgba(190,255,190,.3)':'rgba(255,59,74,.3)';ctx.fillRect(((i*61+Math.floor(t*60)*37)%120)-60,y,VW,h);}}
+const two=n=>String(n).padStart(2,'0');
+
+// ---------- Der Spion: wie Monster #4, aber mit gesenktem Kopf, den er heben kann (lift 0…1) ----------
+function spy(t,lift){ctx.save();ctx.fillStyle=MINK;ctx.beginPath();ctx.moveTo(-110,0);ctx.lineTo(-80,-420);ctx.quadraticCurveTo(0,-460,80,-420);ctx.lineTo(110,0);ctx.closePath();ctx.fill();
+  mLimb(12,MINK,[-80,-400],[-120,-250],[-110,-120]);mLimb(12,MINK,[80,-400],[120,-250],[110,-120]);
+  const k=.28+.72*lift;ctx.save();ctx.translate(Math.sin(t*.7)*4,-540+(1-lift)*80);ctx.scale(1,k);
+  // gesenkt: dunkler Hinterkopf, beim Heben kommt die Messingfassung ins Licht
+  ctx.fillStyle=lift<1?`rgb(${Math.round(lerp(40,176,lift))},${Math.round(lerp(36,138,lift))},${Math.round(lerp(30,62,lift))})`:'#b08a3e';ctx.beginPath();ctx.arc(0,0,105,0,7);ctx.fill();
+  if(lift>.02){ctx.globalAlpha=lift;ctx.fillStyle='#d9e8ff';ctx.beginPath();ctx.arc(0,0,86,0,7);ctx.fill();
+    const px=Math.sin(t*.9)*22,py=Math.cos(t*1.3)*10;ctx.fillStyle='#1d3f78';ctx.beginPath();ctx.arc(px,py,38,0,7);ctx.fill();ctx.fillStyle='#000';ctx.beginPath();ctx.arc(px,py,18*blink(t,.3)+2,0,7);ctx.fill();
+    ctx.fillStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.arc(-34,-36,12,0,7);ctx.fill();}
+  ctx.restore();ctx.restore();}
+
+// ---------- Kamerabild (Nachtsicht) im Feld 0…900 × 190…1380 ----------
+const FX=540,FY=1560,FS=1.55; // Füße, Maßstab der Gestalt im Bild
+function hallFeed(t,o={}){ctx.save();ctx.beginPath();ctx.rect(0,190,900,1190);ctx.clip();
+  ctx.fillStyle='#2b302b';ctx.fillRect(0,190,900,1190);
+  const L=330,R=570,T=470,B=770; // Rückwand des Flurs
+  ctx.fillStyle='#1c201c';ctx.beginPath();ctx.moveTo(-200,190);ctx.lineTo(1100,190);ctx.lineTo(R,T);ctx.lineTo(L,T);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#363c36';ctx.beginPath();ctx.moveTo(-200,190);ctx.lineTo(L,T);ctx.lineTo(L,B);ctx.lineTo(-200,1380);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#323832';ctx.beginPath();ctx.moveTo(1100,190);ctx.lineTo(R,T);ctx.lineTo(R,B);ctx.lineTo(1100,1380);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#4b524b';ctx.beginPath();ctx.moveTo(-200,1380);ctx.lineTo(1100,1380);ctx.lineTo(R,B);ctx.lineTo(L,B);ctx.closePath();ctx.fill();
+  ctx.strokeStyle='rgba(0,0,0,.25)';ctx.lineWidth=3;for(let i=-4;i<=4;i++){ctx.beginPath();ctx.moveTo(450+i*60*(R-L)/240,B);ctx.lineTo(450+i*260,1380);ctx.stroke();}
+  for(const y of[820,900,1010,1180]){const p=(y-B)/(1380-B);ctx.beginPath();ctx.moveTo(lerp(L,-200,p),y);ctx.lineTo(lerp(R,1100,p),y);ctx.stroke();}
+  ctx.fillStyle='#454c45';ctx.fillRect(L,T,R-L,B-T);ctx.fillStyle='#252a25';ctx.fillRect(405,560,90,210);ctx.fillStyle='#5a625a';ctx.beginPath();ctx.arc(480,670,5,0,7);ctx.fill();
+  // Nachbartür rechts und Treppenlicht-Schalter (glimmt)
+  ctx.fillStyle='#262b26';ctx.beginPath();ctx.moveTo(700,340);ctx.lineTo(820,250);ctx.lineTo(820,1160);ctx.lineTo(700,960);ctx.closePath();ctx.fill();
+  ctx.fillStyle='rgba(255,200,120,.7)';ctx.beginPath();ctx.arc(660,700,6,0,7);ctx.fill();
+  glow(450,480,260,'230,240,230',.18);
+  if(o.fig!==false){ctx.save();ctx.translate(FX,FY);ctx.scale(FS,FS);spy(t,o.lift||0);ctx.restore();}
+  if(o.note!=null){const a=popAtSafe(t,o.note);ctx.save();ctx.translate(330,900);ctx.scale(a,a);ctx.rotate(-.07);ctx.fillStyle='#efeee6';ctx.fillRect(-170,-110,340,220);
+    ctx.fillStyle='#1b1b1b';ctx.font='700 92px Caveat, cursive';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText('SCHAU',0,-36);ctx.fillText('DURCH.',0,52);
+    ctx.fillStyle=MINK;for(const x of[-150,150]){ctx.beginPath();ctx.ellipse(x,-104,22,40,0,0,7);ctx.fill();}ctx.restore();}
+  // Nachtsicht: alles grünlich-grau, dann Augenreflex, Zeilen, Fischaugen-Rand
+  ctx.globalCompositeOperation='color';ctx.fillStyle='rgb(150,185,150)';ctx.fillRect(0,190,900,1190);ctx.globalCompositeOperation='source-over';
+  if(o.fig!==false&&(o.lift||0)>.5){ctx.globalCompositeOperation='lighter';glow(FX,FY-540*FS,150,'235,255,235',.55*((o.lift-.5)*2));ctx.globalCompositeOperation='source-over';}
+  ctx.fillStyle='rgba(0,0,0,.13)';for(let y=190;y<1380;y+=5)ctx.fillRect(0,y,900,2);
+  const v=ctx.createRadialGradient(450,785,330,450,785,760);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.85)');ctx.fillStyle=v;ctx.fillRect(0,190,900,1190);
+  if(o.stat){for(let i=0;i<500;i++){ctx.fillStyle=`rgba(220,240,220,${Math.random()*.6})`;ctx.fillRect(Math.random()*900,190+Math.random()*1190,3,3);}}
+  ctx.font='800 30px "JetBrains Mono", monospace';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle='rgba(235,245,235,.9)';
+  const s=33*60+Math.floor(t)+12;ctx.fillText(`26.11.2026  03:${two(Math.floor(s/60))}:${two(s%60)}`,34,236);ctx.fillText('CAM 1 · HAUSTÜR',34,280);
+  if(Math.sin(t*5)>0){ctx.fillStyle=LIVE;ctx.beginPath();ctx.arc(780,238,10,0,7);ctx.fill();}ctx.fillStyle='rgba(235,245,235,.9)';ctx.fillText('REC',800,238);
+  ctx.restore();}
+// ---------- App-Rahmen der Klingel-Kamera ----------
+function appChrome(t){ctx.fillStyle=UIBG;ctx.fillRect(0,0,VW,190);ctx.fillRect(0,1380,VW,220);
+  ctx.fillStyle='#e8ecf6';ctx.font='900 54px Montserrat, sans-serif';ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillText('‹',26,104);
+  ctx.font='800 40px Montserrat, sans-serif';ctx.fillText('Haustür',84,84);ctx.fillStyle=UIGR;ctx.font='600 26px Montserrat, sans-serif';ctx.fillText('Klingel-Kamera',84,130);
+  ctx.fillStyle=LIVE;rr(ctx,640,40,110,46,23);ctx.fill();ctx.fillStyle='#fff';ctx.font='900 26px Montserrat, sans-serif';ctx.textAlign='center';ctx.fillText('● LIVE',695,64);
+  const s=41*60+7+Math.floor(t);ctx.fillStyle='#ffd0d4';ctx.font='700 26px Montserrat, sans-serif';ctx.textAlign='right';ctx.fillText(`Person seit ${two(Math.floor(s/60))}:${two(s%60)} Min.`,870,134);
+  [['🎤','Sprechen'],['📞','Anrufen'],['🚨','Sirene']].forEach(([ic,l],i)=>{const x=180+i*270;ctx.fillStyle='#1c222c';ctx.beginPath();ctx.arc(x,1460,52,0,7);ctx.fill();
+    ctx.font='44px "Noto Color Emoji"';ctx.textAlign='center';ctx.fillStyle='#fff';ctx.fillText(ic,x,1462);ctx.fillStyle=UIGR;ctx.font='600 24px Montserrat, sans-serif';ctx.fillText(l,x,1540);});}
+
+// ---------- Sperrbildschirm mit Kamera-Mitteilung (Stopper ab Frame 0) ----------
+function lockScreen(t){const g=ctx.createLinearGradient(0,0,0,VH);g.addColorStop(0,'#1a2032');g.addColorStop(1,'#06070b');ctx.fillStyle=g;ctx.fillRect(0,0,VW,VH);
+  ctx.textAlign='center';ctx.textBaseline='alphabetic';ctx.fillStyle='#e8ecf6';ctx.font='300 230px Oswald, sans-serif';ctx.fillText('3:33',450,400);
+  ctx.font='600 34px Montserrat, sans-serif';ctx.fillStyle='rgba(232,236,246,.7)';ctx.fillText('🔒',450,140);
+  const p=clamp((t+.25)/.35),y=lerp(470,540,1-(1-p)**3);ctx.globalAlpha=p;
+  ctx.fillStyle='rgba(40,46,60,.94)';rr(ctx,40,y,820,250,34);ctx.fill();ctx.fillStyle='#2f6bff';rr(ctx,70,y+34,90,90,22);ctx.fill();
+  ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(115,y+79,24,0,7);ctx.fill();ctx.fillStyle='#2f6bff';ctx.beginPath();ctx.arc(115,y+79,12,0,7);ctx.fill();
+  ctx.textAlign='left';ctx.textBaseline='middle';ctx.fillStyle='#fff';ctx.font='800 38px Montserrat, sans-serif';ctx.fillText('Haustür',186,y+62);
+  ctx.font='600 32px Montserrat, sans-serif';ctx.fillStyle='#d6dbe6';ctx.fillText('Jemand steht vor',186,y+112);ctx.fillText('deiner Tür.',186,y+154);
+  ctx.textAlign='right';ctx.font='600 26px Montserrat, sans-serif';ctx.fillStyle=UIGR;ctx.fillText('jetzt',830,y+62);
+  // Vorschaubild in der Mitteilung: graue Nachtsicht mit Umriss
+  ctx.save();rr(ctx,640,y+90,190,140,18);ctx.clip();ctx.fillStyle='#4a524a';ctx.fillRect(640,y+90,190,140);ctx.fillStyle='#2e342e';ctx.fillRect(700,y+90,70,80);
+  ctx.translate(735,y+290);ctx.scale(.3,.3);ctx.globalAlpha=p;spy(t,0);ctx.restore();ctx.globalAlpha=1;}
+
+// ---------- Deine Wohnungstür (Blick von innen) ----------
+function doorView(t){ctx.fillStyle='#0a0c11';ctx.fillRect(0,0,VW,VH);
+  const lit=S.dark==null?1:Math.max(0,1-(t-S.dark)/.25);
+  ctx.fillStyle='#14110f';ctx.fillRect(150,150,600,1390);ctx.fillStyle='#2a1f17';ctx.fillRect(180,180,540,1340);
+  ctx.strokeStyle='#1a130e';ctx.lineWidth=10;ctx.strokeRect(240,260,420,440);ctx.strokeRect(240,800,420,620);
+  ctx.fillStyle='#8a7a5a';rr(ctx,640,880,70,22,10);ctx.fill();ctx.beginPath();ctx.arc(650,891,16,0,7);ctx.fill();
+  // Licht vom Treppenhaus: durch den Spion und unter der Tür – bis es dunkel wird
+  glow(450,560,180,WARM,.22*lit);ctx.fillStyle='#b08a3e';ctx.beginPath();ctx.arc(450,560,30,0,7);ctx.fill();
+  ctx.fillStyle=lit>0?`rgba(255,214,150,${.25+.75*lit})`:'#000';ctx.beginPath();ctx.arc(450,560,18,0,7);ctx.fill();if(lit<1){ctx.fillStyle=`rgba(0,0,0,${1-lit})`;ctx.fill();}
+  const gy=1520;ctx.fillStyle=`rgba(${WARM},.85)`;ctx.fillRect(180,gy,540,10);glow(450,gy+5,300,WARM,.25);
+  if(S.dark!=null){const a=clamp((t-S.dark)/.3);ctx.fillStyle=`rgba(0,0,0,${a})`;ctx.fillRect(340,gy-2,70,14);ctx.fillRect(490,gy-2,70,14);}
+  // Handy in deiner Hand: zeigt das Kamerabild
+  ctx.save();ctx.translate(640,900);ctx.rotate(.09);ctx.fillStyle='#050608';rr(ctx,-150,-270,300,540,36);ctx.fill();ctx.strokeStyle='#30343c';ctx.lineWidth=5;rr(ctx,-150,-270,300,540,36);ctx.stroke();
+  ctx.beginPath();rr(ctx,-136,-256,272,512,26);ctx.clip();ctx.translate(-136,-256);ctx.scale(272/900,512/1600);
+  appChrome(t);hallFeed(t,{fig:S.empty==null,lift:1,stat:S.empty!=null&&t-S.empty<.5});ctx.restore();
+  ctx.fillStyle='#5e4f42';ctx.beginPath();ctx.ellipse(550,1150,90,70,-.4,0,7);ctx.fill();
+  const v=ctx.createRadialGradient(450,800,250,450,800,950);v.addColorStop(0,'rgba(0,0,0,0)');v.addColorStop(1,'rgba(0,0,0,.9)');ctx.fillStyle=v;ctx.fillRect(0,0,VW,VH);}
+
+const scenes={
+  lock:{draw(t){lockScreen(t);}},
+  cam:{draw(t){ctx.save();camT(t);const lift=S.lift!=null?ease(clamp((t-S.lift)/1.6)):0;
+    hallFeed(t,{lift,note:S.note});appChrome(t);ctx.restore();glitch(t,S.gl);}},
+  door:{draw(t){ctx.save();camT(t);doorView(t);ctx.restore();glitch(t,S.gl);glitch(t,S.dark,.5);}},
+};
+
+// ---------- Ablauf ----------
+async function story(){
+  go('lock');hud(false);sfx('ding',.8);sfx('hit',.3);bed('drone',.12);
+  const k=card(`<span class="ln pill">DER SPION</span><div class="ln title" style="--d:.08s">SCHAU NIE <span class="red">DURCH</span>.</div>`,{top:'56%'});
+  await capAt('Um 3 Uhr 33 meldet deine Klingel-Kamera: Jemand steht vor deiner #Tür.',7,()=>sfx('ding',.4));
+  out(k);go('cam');S.zT=null;zoomTo(1.3,1000,520);sfx('whoosh',.35);sfx('static',.25);
+  await capAt('Er klingelt nicht. Er steht nur #da.',5,()=>sfx('hit',.3));
+  zoomTo(2.1,110,700);
+  await capAt('Seit 41 #Minuten.',2,()=>{S.gl=now();sfx('static',.35);});
+  zoomTo(1.25,900,520);bed('heart',.3);
+  await capAt('Dann hebt er langsam den #Kopf.',1,()=>{S.lift=now();sfx('creak',.5);});
+  zoomTo(1.8,720,540);S.gl=now();sfx('hit',.7);sfx('static',.4);
+  await cap('Wo sein Gesicht sein sollte, ist ein #Türspion.');
+  followNudge('FOLG FÜR MEHR HORROR',2600);zoomTo(1.15,900,450);
+  await capAt('Er hält einen Zettel in die *Kamera.*',3,()=>{S.note=now();sfx('scribble',.4);});
+  zoomTo(1.9,900,330);
+  await capAt('Darauf steht: #Schau #durch.',2,()=>sfx('hit',.4));
+  go('door');S.zT=null;zoomTo(1.15,800);S.gl=now();sfx('whoosh',.4);bed('heart',.5);
+  await capAt('Erst jetzt merkst du: Du stehst schon an der #Tür.',8,()=>sfx('creak',.4));
+  zoomTo(1.35,900,620);
+  await capAt('Und auf dem Handy ist der Flur jetzt *leer.*',7,()=>{S.empty=now();sfx('static',.5);});
+  zoomTo(1.6,600,450);
+  await capAt('Dann wird der Türspion #dunkel.',3,()=>{S.dark=now();S.shake=now();sfx('hit',.8);sfx('creak',.7);});
+  zoomTo(1,800);dimT=.3;const q=question('6%'),ab=choice('👁️ DU SCHAUST DURCH','🏃 DU RENNST WEG','26%');
+  await cap('Schaust du durch? Oder rennst du #weg?',{big:1});
+  await sleep(1600);out(q);out(ab);dimT=.75;
+  outro('DER SPION','MEHR <span class="hl">HORROR</span>','A ODER B? 👇');sfx('knock',.6);
+  await sleep(4000);bed('heart',0);bed('drone',0);finish();
+}
+boot('lock');
+</script>
+</body>
+</html>
